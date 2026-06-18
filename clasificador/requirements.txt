@@ -1,0 +1,5 @@
+# Dependencias del clasificador temático (requiere Python 3.10–3.13; TensorFlow no soporta 3.14)
+tensorflow>=2.20.0
+scikit-learn>=1.4.0
+pandas>=2.0.0
+matplotlib>=3.8.0

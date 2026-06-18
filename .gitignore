@@ -1,0 +1,67 @@
+# ── Entornos virtuales ─────────────────────────────────────────────────
+.venv/
+.venv-clasificador/
+.venv-unified/
+
+# ── Python ─────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg-info/
+dist/
+build/
+*.egg
+
+# ── Datasets e imágenes ────────────────────────────────────────────────
+datasets/
+captura/
+unificado/
+
+# ── Archivos generados por entrenamiento ───────────────────────────────
+clasificador/metricas_entrenamiento.png
+clasificador/reporte_clasificacion.txt
+
+# ── Base de datos local ────────────────────────────────────────────────
+*.db
+*.sqlite
+*.sqlite3
+
+# ── Logs ───────────────────────────────────────────────────────────────
+*.log
+logs/
+
+# ── Terraform estado y credenciales ───────────────────────────────────
+terraform/.terraform/
+terraform/*.tfstate
+terraform/*.tfstate.backup
+terraform/*.tfvars
+terraform/override.tf
+terraform/override.tf.json
+terraform/*_override.tf
+terraform/*_override.tf.json
+
+# ── Claves SSH y secretos ──────────────────────────────────────────────
+*.pem
+*.key
+.env
+.env.*
+secrets.json
+
+# ── Archivos del sistema ───────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── Archivos temporales / generados ────────────────────────────────────
+salida_detector.jpg
+unificado.zip
+yolov8n.pt
+
+# ── Archivos temporales de editores ───────────────────────────────────
+*.swp
+*.swo
+*~
+.idea/
+.vscode/
+

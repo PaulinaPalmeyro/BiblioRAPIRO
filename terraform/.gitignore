@@ -1,0 +1,11 @@
+# Terraform — NO subir a Git
+.terraform/
+.terraform.lock.hcl
+terraform.tfstate
+terraform.tfstate.backup
+terraform.tfvars
+*.tfvars
+
+# Claves SSH
+*.pem
+*.key

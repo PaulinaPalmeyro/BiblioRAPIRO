@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>BiblioRAPIRO</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #1a1a2e;
+      color: #fff;
+      height: 100dvh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── HEADER ─────────────────────────────────────────── */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 18px;
+      background: #16213e;
+      border-bottom: 1px solid #0f3460;
+      flex-shrink: 0;
+    }
+    header h1 { font-size: 1.1rem; font-weight: 700; letter-spacing: 1px; }
+    #estado-badge {
+      font-size: 0.72rem;
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-weight: 600;
+      background: #333;
+      color: #aaa;
+      transition: all 0.3s;
+    }
+    #estado-badge.verde    { background: #1a4a1a; color: #4cff4c; }
+    #estado-badge.amarillo { background: #4a3a00; color: #ffd700; }
+    #estado-badge.rojo     { background: #4a1a1a; color: #ff4c4c; }
+    #pi-indicador {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: #555;
+      transition: background 0.5s;
+    }
+    #pi-indicador.conectada { background: #4cff4c; }
+
+    /* ── CONTENIDO PRINCIPAL ─────────────────────────────── */
+    main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ── PANTALLAS ───────────────────────────────────────── */
+    .pantalla {
+      display: none;
+      flex-direction: column;
+      height: 100%;
+    }
+    .pantalla.activa { display: flex; }
+
+    /* ── PANTALLA 1: FEED EN VIVO ────────────────────────── */
+    #p-feed {
+      position: relative;
+      align-items: center;
+      justify-content: center;
+      background: #000;
+    }
+    #feed-img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+    #feed-overlay {
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      padding: 12px 16px 20px;
+      background: linear-gradient(transparent, rgba(0,0,0,0.85));
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    #feed-msg {
+      font-size: 0.85rem;
+      color: #ccc;
+      flex: 1;
+    }
+    #btn-capturar {
+      background: #16a34a;
+      color: #fff;
+      border: none;
+      border-radius: 14px;
+      padding: 14px 28px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s, transform 0.1s;
+      -webkit-touch-callout: none;
+    }
+    #btn-capturar:active { background: #15803d; transform: scale(0.96); }
+    #btn-capturar:disabled { background: #444; color: #888; }
+
+    /* ── PANTALLA 2: PROCESANDO ─────────────────────────── */
+    #p-procesando {
+      flex-direction: row;
+      background: #0f0f1a;
+    }
+    #foto-capturada {
+      flex: 1;
+      object-fit: contain;
+      max-width: 55%;
+      padding: 12px;
+    }
+    #panel-procesando {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 24px 20px;
+      gap: 16px;
+    }
+    #panel-procesando h2 { font-size: 1.1rem; color: #ffd700; }
+    .paso {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.82rem;
+      color: #666;
+      transition: color 0.3s;
+    }
+    .paso.activo  { color: #ffd700; }
+    .paso.listo   { color: #4cff4c; }
+    .paso-icon { font-size: 1rem; width: 20px; text-align: center; }
+    #tiempo-proc { font-size: 0.7rem; color: #555; margin-top: 8px; }
+
+    /* ── PANTALLA 3: RESULTADO ───────────────────────────── */
+    #p-resultado {
+      background: #0f0f1a;
+      overflow-y: auto;
+      padding: 12px 16px 16px;
+      gap: 14px;
+    }
+    #foto-resultado {
+      width: 100%;
+      max-height: 28vh;
+      object-fit: contain;
+      flex-shrink: 0;
+      border-radius: 6px;
+    }
+    #panel-resultado {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    #badge-accion {
+      font-size: 0.85rem;
+      font-weight: 700;
+      padding: 6px 14px;
+      border-radius: 20px;
+      align-self: flex-start;
+    }
+    #res-categoria {
+      font-size: 1.3rem;
+      font-weight: 700;
+      line-height: 1.3;
+    }
+    #res-confianza { font-size: 0.95rem; }
+    #res-fuente { font-size: 0.8rem; color: #777; }
+    #res-mensaje { font-size: 0.88rem; color: #bbb; line-height: 1.4; }
+
+    /* Timer */
+    #timer-wrap { display: flex; align-items: center; gap: 8px; }
+    #timer-bar {
+      flex: 1; height: 8px;
+      background: #333;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    #timer-fill {
+      height: 100%;
+      border-radius: 4px;
+      transition: width 0.5s linear, background 0.5s;
+      width: 100%;
+      background: #4cff4c;
+    }
+    #timer-txt { font-size: 0.82rem; color: #888; min-width: 28px; }
+
+    /* Botones de acción */
+    #acciones {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 6px;
+    }
+    .btn-accion {
+      border: none;
+      border-radius: 14px;
+      padding: 18px;
+      font-size: 1.05rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
+      color: #fff;
+    }
+    .btn-accion:active { opacity: 0.8; transform: scale(0.97); }
+    #btn-confirmar { background: #16a34a; }
+    #btn-corregir  { background: #b45309; }
+    #btn-descartar { background: #991b1b; }
+
+    /* ── PANTALLA 4: CORRECCIÓN ─────────────────────────── */
+    #p-correccion {
+      flex-direction: column;
+      padding: 14px;
+      gap: 12px;
+      background: #0f0f1a;
+    }
+    #p-correccion h2 { font-size: 1rem; }
+    #p-correccion p  { font-size: 0.75rem; color: #888; }
+    #grid-categorias {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      flex: 1;
+    }
+    .btn-cat {
+      border: 2px solid #333;
+      background: #1e1e2e;
+      color: #ccc;
+      border-radius: 12px;
+      padding: 12px 8px;
+      font-size: 0.78rem;
+      cursor: pointer;
+      transition: all 0.15s;
+      text-align: center;
+      line-height: 1.3;
+    }
+    .btn-cat:active  { transform: scale(0.96); }
+    .btn-cat.seleccionado {
+      border-color: #ffd700;
+      background: #2a2a00;
+      color: #ffd700;
+      font-weight: 700;
+    }
+    #acciones-correccion {
+      display: flex;
+      gap: 10px;
+    }
+    #btn-confirmar-corr {
+      flex: 1;
+      background: #16a34a;
+      border: none;
+      border-radius: 12px;
+      color: #fff;
+      padding: 14px;
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+      opacity: 0.4;
+      transition: opacity 0.2s;
+    }
+    #btn-confirmar-corr.habilitado { opacity: 1; }
+    #btn-cancelar-corr {
+      background: #333;
+      border: none;
+      border-radius: 12px;
+      color: #aaa;
+      padding: 14px 20px;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+
+    /* ── PANTALLA 5: GUARDADO ────────────────────────────── */
+    #p-guardado {
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 16px;
+      padding: 24px;
+    }
+    #guardado-icono { font-size: 4rem; }
+    #guardado-titulo { font-size: 1.3rem; font-weight: 700; }
+    #guardado-cat { font-size: 1rem; color: #bbb; }
+    #guardado-msg { font-size: 0.8rem; color: #666; max-width: 320px; }
+  </style>
+</head>
+<body>
+
+<!-- ── HEADER ─────────────────────────────────────────────────── -->
+<header>
+  <h1>📚 BiblioRAPIRO</h1>
+  <div id="estado-badge">Conectando...</div>
+  <div id="pi-indicador" title="Cámara Pi"></div>
+</header>
+
+<main>
+
+  <!-- ── PANTALLA 1: FEED EN VIVO ──────────────────────────────── -->
+  <section class="pantalla activa" id="p-feed">
+    <img id="feed-img" src="" alt="Feed de cámara">
+    <div id="feed-overlay">
+      <span id="feed-msg">Conectando con la cámara...</span>
+      <button id="btn-capturar" disabled>📷 CAPTURAR</button>
+    </div>
+  </section>
+
+  <!-- ── PANTALLA 2: PROCESANDO ─────────────────────────────────── -->
+  <section class="pantalla" id="p-procesando">
+    <img id="foto-capturada" src="" alt="Foto capturada">
+    <div id="panel-procesando">
+      <h2>⏳ Procesando en cloud...</h2>
+      <div class="paso" id="paso-0">
+        <span class="paso-icon">🔍</span> Detectando libro (YOLO)
+      </div>
+      <div class="paso" id="paso-1">
+        <span class="paso-icon">📝</span> Leyendo texto (OCR)
+      </div>
+      <div class="paso" id="paso-2">
+        <span class="paso-icon">🧠</span> Clasificando tema
+      </div>
+      <div class="paso" id="paso-3">
+        <span class="paso-icon">✅</span> Generando resultado
+      </div>
+      <div id="tiempo-proc">0.0s</div>
+    </div>
+  </section>
+
+  <!-- ── PANTALLA 3: RESULTADO ──────────────────────────────────── -->
+  <section class="pantalla" id="p-resultado">
+    <img id="foto-resultado" src="" alt="Libro clasificado">
+    <div id="panel-resultado">
+      <div id="badge-accion">—</div>
+      <div id="res-categoria">—</div>
+      <div id="res-confianza">—</div>
+      <div id="res-fuente">—</div>
+      <div id="res-mensaje">—</div>
+
+      <div id="timer-wrap">
+        <div id="timer-bar"><div id="timer-fill"></div></div>
+        <span id="timer-txt">15s</span>
+      </div>
+
+      <div id="acciones">
+        <button class="btn-accion" id="btn-confirmar">✅ CONFIRMAR</button>
+        <button class="btn-accion" id="btn-corregir">✏️ CORREGIR</button>
+        <button class="btn-accion" id="btn-descartar">✖ DESCARTAR</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── PANTALLA 4: CORRECCIÓN ─────────────────────────────────── -->
+  <section class="pantalla" id="p-correccion">
+    <h2>✏️ Selecciona la categoría correcta</h2>
+    <p>Toca una categoría y luego confirma</p>
+    <div id="grid-categorias"></div>
+    <div id="acciones-correccion">
+      <button id="btn-confirmar-corr" disabled>Confirmar corrección</button>
+      <button id="btn-cancelar-corr">Cancelar</button>
+    </div>
+  </section>
+
+  <!-- ── PANTALLA 5: GUARDADO ───────────────────────────────────── -->
+  <section class="pantalla" id="p-guardado">
+    <div id="guardado-icono">✅</div>
+    <div id="guardado-titulo">—</div>
+    <div id="guardado-cat">—</div>
+    <div id="guardado-msg">—</div>
+  </section>
+
+</main>
+
+<script>
+// ─────────────────────────────────────────────────────────────────────
+// CONFIGURACIÓN
+// ─────────────────────────────────────────────────────────────────────
+
+// Detectar URL del backend automáticamente
+// Si abrís ipad.html desde http://192.168.X.X:5000/ipad.html usa esa IP
+// Si abrís desde archivo local, usá la IP del backend
+const BACKEND = window.location.hostname !== ''
+  ? `${window.location.protocol}//${window.location.hostname}:5000`
+  : 'http://localhost:5000';
+
+const TIMEOUT_SEG = 15;
+
+const CATEGORIAS = [
+  "Informática e Ingeniería en Sistemas",
+  "Administración y Ciencias Económicas",
+  "Derecho",
+  "Medicina y Ciencias de la Salud",
+  "Ingeniería Civil y Arquitectura",
+  "Psicología y Ciencias Sociales",
+  "Matemática y Estadística",
+  "Física y Química",
+  "Literatura y Humanidades",
+  "Biología y Medio Ambiente",
+];
+
+// ─────────────────────────────────────────────────────────────────────
+// ESTADO
+// ─────────────────────────────────────────────────────────────────────
+
+let estado = {
+  pantalla:       'feed',
+  eventoId:       null,
+  timerInterval:  null,
+  timerSeg:       TIMEOUT_SEG,
+  procesandoT:    null,
+  procesandoInt:  null,
+  catSeleccionada: null,
+  resultadoActual: null,
+  fotoB64:        null,
+};
+
+// ─────────────────────────────────────────────────────────────────────
+// NAVEGACIÓN ENTRE PANTALLAS
+// ─────────────────────────────────────────────────────────────────────
+
+function mostrar(id) {
+  document.querySelectorAll('.pantalla').forEach(p => p.classList.remove('activa'));
+  document.getElementById('p-' + id).classList.add('activa');
+  estado.pantalla = id;
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// BADGE DE ESTADO
+// ─────────────────────────────────────────────────────────────────────
+
+function setBadge(texto, clase) {
+  const el = document.getElementById('estado-badge');
+  el.textContent = texto;
+  el.className   = clase || '';
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// FEED DE CÁMARA (MJPEG)
+// ─────────────────────────────────────────────────────────────────────
+
+let _feedInterval = null;
+let _feedGen      = 0;  // invalida callbacks de intervalos anteriores
+
+function iniciarFeed() {
+  clearInterval(_feedInterval);
+  _feedGen++;
+  const gen  = _feedGen;
+  const img  = document.getElementById('feed-img');
+  const msg  = document.getElementById('feed-msg');
+  const btnC = document.getElementById('btn-capturar');
+  const ind  = document.getElementById('pi-indicador');
+  let cargando = false;
+
+  _feedInterval = setInterval(() => {
+    if (gen !== _feedGen) return;          // este interval fue reemplazado
+    if (estado.pantalla !== 'feed' || cargando) return;
+    cargando = true;
+    const tmp = new Image();
+    tmp.onload = () => {
+      if (gen !== _feedGen) return;        // llegó tarde, ignorar
+      img.src = tmp.src;
+      msg.textContent = 'Posiciona el libro y presiona CAPTURAR';
+      btnC.disabled   = false;
+      setBadge('En vivo', 'verde');
+      ind.classList.add('conectada');
+      cargando = false;
+    };
+    tmp.onerror = () => {
+      if (gen !== _feedGen) return;
+      ind.classList.remove('conectada');
+      cargando = false;
+    };
+    tmp.src = `${BACKEND}/stream/ultimo?t=${Date.now()}`;
+  }, 150);
+}
+
+// Verificar si la Pi sigue enviando frames
+setInterval(async () => {
+  if (estado.pantalla !== 'feed') return;
+  try {
+    const r = await fetch(`${BACKEND}/stream/estado`);
+    const d = await r.json();
+    const ind = document.getElementById('pi-indicador');
+    if (d.pi_conectada) {
+      ind.classList.add('conectada');
+    } else {
+      ind.classList.remove('conectada');
+      document.getElementById('feed-msg').textContent =
+        'Posiciona el libro y presiona CAPTURAR';
+    }
+  } catch (_) {}
+}, 3000);
+
+// ─────────────────────────────────────────────────────────────────────
+// BOTÓN CAPTURAR
+// ─────────────────────────────────────────────────────────────────────
+
+document.getElementById('btn-capturar').addEventListener('click', async () => {
+  document.getElementById('btn-capturar').disabled = true;
+  setBadge('Capturando...', 'amarillo');
+
+  // Mostrar el frame actual como preview mientras la IA procesa
+  try {
+    const r = await fetch(`${BACKEND}/stream/ultimo?t=${Date.now()}`);
+    if (r.ok) {
+      const blob = await r.blob();
+      document.getElementById('foto-capturada').src = URL.createObjectURL(blob);
+    }
+  } catch (_) {}
+
+  try {
+    await fetch(`${BACKEND}/stream/capturar`, { method: 'POST' });
+    mostrar('procesando');
+    iniciarAnimacionProcesando();
+    iniciarPollingResultado();
+  } catch (e) {
+    setBadge('Error', 'rojo');
+    document.getElementById('btn-capturar').disabled = false;
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────
+// ANIMACIÓN DE PASOS (pantalla procesando)
+// ─────────────────────────────────────────────────────────────────────
+
+// ─────────────────────────────────────────────────────────────────────
+// POLLING FALLBACK (por si el WebSocket pierde el resultado)
+// ─────────────────────────────────────────────────────────────────────
+
+let _pollInterval = null;
+
+function iniciarPollingResultado() {
+  clearInterval(_pollInterval);
+  _pollInterval = setInterval(fetchResultadoPendiente, 2500);
+}
+
+function detenerPollingResultado() {
+  clearInterval(_pollInterval);
+  _pollInterval = null;
+}
+
+async function fetchResultadoPendiente() {
+  if (estado.pantalla !== 'procesando') {
+    detenerPollingResultado();
+    return;
+  }
+  try {
+    const r = await fetch(`${BACKEND}/resultado_pendiente`);
+    if (!r.ok) return;
+    const d = await r.json();
+    if (d.listo) {
+      detenerPollingResultado();
+      mostrarResultado(d);
+    }
+  } catch (_) {}
+}
+
+function iniciarAnimacionProcesando() {
+  estado.procesandoT   = Date.now();
+  let pasoActual = 0;
+  const pasos = document.querySelectorAll('.paso');
+  pasos.forEach(p => p.className = 'paso');
+
+  clearInterval(estado.procesandoInt);
+  estado.procesandoInt = setInterval(() => {
+    const elapsed = (Date.now() - estado.procesandoT) / 1000;
+    document.getElementById('tiempo-proc').textContent =
+      `${elapsed.toFixed(1)}s`;
+
+    const nuevoPaso = Math.min(Math.floor(elapsed / 1.8), pasos.length - 1);
+    if (nuevoPaso !== pasoActual) {
+      pasos[pasoActual].className = 'paso listo';
+      pasos[pasoActual].querySelector('.paso-icon').textContent = '✅';
+      pasoActual = nuevoPaso;
+    }
+    pasos[pasoActual].className = 'paso activo';
+  }, 200);
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// MOSTRAR RESULTADO
+// ─────────────────────────────────────────────────────────────────────
+
+function mostrarResultado(data) {
+  clearInterval(estado.procesandoInt);
+  detenerPollingResultado();
+
+  // Foto
+  if (data.imagen_b64) {
+    const src = `data:image/jpeg;base64,${data.imagen_b64}`;
+    document.getElementById('foto-resultado').src = src;
+    estado.fotoB64 = data.imagen_b64;
+  }
+
+  estado.resultadoActual = data;
+  estado.eventoId        = data.evento_id;
+
+  // Badge de acción
+  const badge = document.getElementById('badge-accion');
+  const colores = {
+    'luz_verde':    { bg: '#1a4a1a', color: '#4cff4c', texto: 'CLASIFICADO' },
+    'luz_amarilla': { bg: '#4a3a00', color: '#ffd700', texto: 'REQUIERE REVISIÓN' },
+    'luz_roja':     { bg: '#4a1a1a', color: '#ff4c4c', texto: 'NO RECONOCIDO' },
+  };
+  const cfg = colores[data.accion] || { bg: '#333', color: '#aaa', texto: data.accion };
+  badge.style.background = cfg.bg;
+  badge.style.color      = cfg.color;
+  badge.textContent      = cfg.texto;
+
+  document.getElementById('res-categoria').textContent =
+    data.categoria || 'No identificado';
+  document.getElementById('res-confianza').textContent =
+    `Confianza: ${(data.confianza * 100).toFixed(1)}%`;
+  document.getElementById('res-fuente').textContent =
+    `Fuente: ${data.fuente || '—'}`;
+  document.getElementById('res-mensaje').textContent =
+    data.mensaje || '';
+
+  // Actualizar badge header
+  const badgeClass = {
+    'luz_verde': 'verde', 'luz_amarilla': 'amarillo', 'luz_roja': 'rojo'
+  }[data.accion] || '';
+  setBadge(cfg.texto, badgeClass);
+
+  mostrar('resultado');
+  iniciarTimer();
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// TIMER DE 15 SEGUNDOS
+// ─────────────────────────────────────────────────────────────────────
+
+function iniciarTimer() {
+  clearInterval(estado.timerInterval);
+  estado.timerSeg = TIMEOUT_SEG;
+  actualizarTimer();
+
+  estado.timerInterval = setInterval(() => {
+    estado.timerSeg -= 0.5;
+    actualizarTimer();
+    if (estado.timerSeg <= 0) {
+      clearInterval(estado.timerInterval);
+      descartar();
+    }
+  }, 500);
+}
+
+function actualizarTimer() {
+  const pct  = (estado.timerSeg / TIMEOUT_SEG) * 100;
+  const fill = document.getElementById('timer-fill');
+  fill.style.width = pct + '%';
+  fill.style.background = pct > 50 ? '#4cff4c' : pct > 25 ? '#ffd700' : '#ff4c4c';
+  document.getElementById('timer-txt').textContent =
+    Math.ceil(estado.timerSeg) + 's';
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// ACCIONES: CONFIRMAR / CORREGIR / DESCARTAR
+// ─────────────────────────────────────────────────────────────────────
+
+document.getElementById('btn-confirmar').addEventListener('click', confirmar);
+document.getElementById('btn-corregir').addEventListener('click', () => {
+  clearInterval(estado.timerInterval);
+  mostrar('correccion');
+});
+document.getElementById('btn-descartar').addEventListener('click', descartar);
+
+async function confirmar() {
+  clearInterval(estado.timerInterval);
+  try {
+    await fetch(`${BACKEND}/confirmar`, {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ evento_id: estado.eventoId }),
+    });
+  } catch (_) {}
+  mostrarGuardado(
+    estado.resultadoActual?.categoria || '—',
+    false,
+    'Clasificación confirmada y guardada en el catálogo.'
+  );
+}
+
+async function descartar() {
+  clearInterval(estado.timerInterval);
+  try { await fetch(`${BACKEND}/descartar`, { method: 'POST' }); } catch (_) {}
+  volverAlFeed();
+}
+
+async function corregir(categoriaCorrecta) {
+  try {
+    await fetch(`${BACKEND}/corregir`, {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({
+        evento_id:          estado.eventoId,
+        categoria_correcta: categoriaCorrecta,
+      }),
+    });
+  } catch (_) {}
+  mostrarGuardado(
+    categoriaCorrecta,
+    true,
+    'Corrección registrada. El sistema aprenderá para la próxima vez.'
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// PANTALLA DE CORRECCIÓN
+// ─────────────────────────────────────────────────────────────────────
+
+// Generar botones de categorías
+const grid = document.getElementById('grid-categorias');
+CATEGORIAS.forEach((cat, i) => {
+  const btn = document.createElement('button');
+  btn.className   = 'btn-cat';
+  btn.textContent = cat;
+  btn.dataset.idx = i;
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.btn-cat').forEach(b =>
+      b.classList.remove('seleccionado'));
+    btn.classList.add('seleccionado');
+    estado.catSeleccionada = cat;
+    const btnConf = document.getElementById('btn-confirmar-corr');
+    btnConf.disabled   = false;
+    btnConf.className  = 'habilitado';
+  });
+  grid.appendChild(btn);
+});
+
+document.getElementById('btn-confirmar-corr').addEventListener('click', async () => {
+  if (!estado.catSeleccionada) return;
+  await corregir(estado.catSeleccionada);
+});
+
+document.getElementById('btn-cancelar-corr').addEventListener('click', () => {
+  estado.catSeleccionada = null;
+  document.querySelectorAll('.btn-cat').forEach(b =>
+    b.classList.remove('seleccionado'));
+  mostrar('resultado');
+  iniciarTimer();
+});
+
+// ─────────────────────────────────────────────────────────────────────
+// PANTALLA DE GUARDADO
+// ─────────────────────────────────────────────────────────────────────
+
+function mostrarGuardado(categoria, fueCorreccion, mensaje) {
+  document.getElementById('guardado-icono').textContent =
+    fueCorreccion ? '🧠' : '✅';
+  document.getElementById('guardado-titulo').textContent =
+    fueCorreccion ? 'Corrección aprendida' : 'Confirmado';
+  document.getElementById('guardado-cat').textContent = categoria;
+  document.getElementById('guardado-msg').textContent = mensaje;
+  mostrar('guardado');
+  setTimeout(volverAlFeed, 3000);
+}
+
+function volverAlFeed() {
+  estado.catSeleccionada = null;
+  estado.eventoId        = null;
+  estado.resultadoActual = null;
+  document.querySelectorAll('.btn-cat').forEach(b =>
+    b.classList.remove('seleccionado'));
+  document.getElementById('btn-confirmar-corr').disabled = true;
+  document.getElementById('btn-confirmar-corr').className = '';
+  document.getElementById('btn-capturar').disabled = false;
+  mostrar('feed');
+  setBadge('En vivo', 'verde');
+  iniciarFeed();
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// WEBSOCKET
+// ─────────────────────────────────────────────────────────────────────
+
+const socket = io(BACKEND, { transports: ['websocket', 'polling'] });
+
+socket.on('connect', () => {
+  console.log('WebSocket conectado');
+  setBadge('Conectado', 'verde');
+  // Si reconectó mientras esperábamos resultado, pedirlo por HTTP
+  if (estado.pantalla === 'procesando') {
+    fetchResultadoPendiente();
+  }
+});
+
+socket.on('disconnect', () => {
+  setBadge('Desconectado', 'rojo');
+});
+
+socket.on('frame_capturado', (data) => {
+  if (data.imagen_b64) {
+    document.getElementById('foto-capturada').src =
+      `data:image/jpeg;base64,${data.imagen_b64}`;
+  }
+});
+
+socket.on('resultado', (data) => {
+  // Ignorar si ya no estamos esperando resultado (llegó tarde o duplicado)
+  if (estado.pantalla === 'procesando') {
+    mostrarResultado(data);
+  }
+});
+
+socket.on('estado_sistema', (data) => {
+  if (data.estado === 'capturando' && estado.pantalla === 'feed') {
+    mostrar('procesando');
+    iniciarAnimacionProcesando();
+  }
+});
+
+socket.on('confirmado', (data) => {
+  // El iPad ya manejó esto, pero por si llega del lado Pi
+  console.log('Confirmado:', data);
+});
+
+socket.on('error_pipeline', (data) => {
+  setBadge('Error en pipeline', 'rojo');
+  document.getElementById('feed-msg').textContent =
+    data.mensaje || 'Error procesando el libro';
+  volverAlFeed();
+});
+
+// ─────────────────────────────────────────────────────────────────────
+// INICIALIZAR
+// ─────────────────────────────────────────────────────────────────────
+
+iniciarFeed();
+setBadge('Conectando...', '');
+</script>
+</body>
+</html>
